@@ -1,0 +1,22 @@
+import {MongoMemoryServer} from 'mongodb-memory-server';
+import {randomBytes} from 'node:crypto';
+import mongoose from 'mongoose';
+import express from 'express';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {createApp} from './app.js';
+import {User,Driver,Vehicle,Trip} from './models.js';
+const mongo=await MongoMemoryServer.create();
+process.env.MONGODB_URI=mongo.getUri();
+process.env.SEED_ADMIN_PASSWORD='ChangeAdmin123!';
+process.env.SEED_DISPATCHER_PASSWORD='ChangeDispatch123!';
+await import('./seed.js');
+await mongoose.connect(mongo.getUri());
+await Promise.all([User.init(),Driver.init(),Vehicle.init(),Trip.init()]);
+const app=createApp({secret:randomBytes(48).toString('hex')});
+const dist=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../../client/dist');
+app.use(express.static(dist));
+app.get('/{*path}',(_req,res)=>res.sendFile(path.join(dist,'index.html')));
+const server=app.listen(5000,'127.0.0.1',()=>console.log('Temporary demo: http://localhost:5000 (data is lost on shutdown)'));
+async function stop(){server.close();await mongoose.disconnect();await mongo.stop();process.exit(0);}
+process.on('SIGINT',stop);process.on('SIGTERM',stop);
